@@ -14,6 +14,16 @@ const rateBuckets = new Map<string, { count: number; windowStart: number }>();
 let currentDay = Math.floor(Date.now() / DAY_MS);
 let dailyCount = 0;
 
+/**
+ * Cloudflare sets `cf-connecting-ip` on every request, so a caller cannot
+ * choose it there. On any other host a caller could, so everyone shares one
+ * bucket instead.
+ */
+function callerKey(request: Request): string {
+  if (globalThis.navigator?.userAgent !== "Cloudflare-Workers") return "shared";
+  return request.headers.get("cf-connecting-ip")?.trim() || "shared";
+}
+
 /** Returns a 429 Response when over budget, otherwise null. */
 export function checkRateLimit(request: Request): Response | null {
   const now = Date.now();
@@ -25,8 +35,7 @@ export function checkRateLimit(request: Request): Response | null {
   if (dailyCount >= DAILY_CAP) {
     return Response.json({ message: DAILY_MESSAGE }, { status: 429 });
   }
-  // Set by Cloudflare on every request, so a caller cannot choose it.
-  const ip = request.headers.get("cf-connecting-ip")?.trim() || "local";
+  const ip = callerKey(request);
   const bucket = rateBuckets.get(ip);
   if (!bucket || now - bucket.windowStart >= RATE_WINDOW_MS) {
     if (rateBuckets.size > 1000) {
