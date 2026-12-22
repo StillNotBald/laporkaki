@@ -19,6 +19,7 @@ Residents of the Klang Valley who see a pothole, blocked drain or broken streetl
 </p>
 
 <!-- demo-flow:start -->
+[![Application flow](assets/demo-flow.gif)](https://github.com/StillNotBald/laporkaki/releases/download/demo/demo.mp4)
 <!-- demo-flow:end -->
 
 ## How it works
