@@ -105,7 +105,7 @@ On `QuotaExceededError` when saving a photo: retry without the `photo` field, ke
 | `/inbox` | Council inbox + inline detail | C | `web/src/app/inbox/page.tsx` |
 | `/dashboard` | Public dashboard | D | `web/src/app/dashboard/page.tsx` |
 | `/volunteer` | Volunteer + pledge | E | `web/src/app/volunteer/page.tsx` |
-| — | AI review fixes | F | `web/src/app/api/ai/chat/route.ts`, `web/src/lib/ai/qwen.ts`, `web/src/lib/ai/image.ts`, `web/src/lib/ai/useChatStream.ts`, `web/src/lib/ai/qwen.test.ts` |
+| — | AI review fixes | F | `web/src/lib/ai/qwen.ts`, `web/src/lib/ai/image.ts`, `web/src/lib/ai/qwen.test.ts` |
 | — | Store + content | A | `web/src/lib/store/types.ts`, `web/src/lib/store/tickets.ts`, `web/src/lib/store/tickets.test.ts`, `web/src/content/agencies.ts`, `web/src/content/routing.ts`, `web/src/content/seed-tickets.ts` |
 
 Lead owns: `web/e2e/routes.ts`, `docs/CONTRACT.md`, manifest/icons, all git. Workers never touch `package.json`, `submission.ts`, `e2e/routes.ts`, `globals.css`, or another worker's files. Workers never run git or installs.

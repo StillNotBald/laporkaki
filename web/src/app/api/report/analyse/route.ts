@@ -52,7 +52,7 @@ function parseDataUrl(
 export async function POST(request: Request): Promise<Response> {
   // cacheComponents is on: opt into request-time rendering without `dynamic`.
   await connection();
-  // Same abuse guard as the chat route: this endpoint spends the team key too.
+  // Abuse guard: this endpoint spends the team key.
   const limited = checkRateLimit(request);
   if (limited) return limited;
   try {

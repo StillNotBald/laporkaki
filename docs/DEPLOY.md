@@ -22,14 +22,16 @@ The app must be built first (`npm --prefix web run build`). After a verified fea
 
 ## Original permanent deployment plan
 
+**The live site now runs on Cloudflare Workers** (`web/wrangler.jsonc`); deploy with `npm run deploy:cf` from `web/`. The Vercel steps below are kept as history.
+
 Vercel, Next.js 16.4.6 app in `web/`. The owner approves deployment and enters secrets. No permanent deployment has been made.
 
 ## 1. Environment variables (every `process.env` read under `web/src`)
 
 | Name | Required | What it is for | Without it |
 |---|---|---|---|
-| `OPENAI_BASE_URL` | **Yes** | Base URL of the OpenAI-compatible Qwen endpoint; read server-side in `web/src/lib/ai/qwen.ts` (`readConfig`) | `/api/ai/chat` returns 503 "not set up"; pages still render |
-| `OPENAI_API_KEY` | **Yes** | The single team Qwen key; sent as Bearer token server-side only, never to the browser | Same 503; app does not crash |
+| `OPENAI_BASE_URL` | **Yes** | Base URL of the OpenAI-compatible Qwen endpoint; read server-side in `web/src/lib/ai/qwen.ts` (`readConfig`) | `/api/report/analyse` answers without an AI suggestion; pages still render |
+| `OPENAI_API_KEY` | **Yes** | The single team Qwen key; sent as Bearer token server-side only, never to the browser | Same; app does not crash |
 | `QWEN_MODEL` | No | Default model; falls back to `qwen4-max` (`qwen.ts`, `/api/ai/health`) | Works on the default |
 | `QWEN_FAST_MODEL` | No | Model for `fast: true` calls; falls back to `qwen3.8-flash` (`qwen.ts` `buildBody`) | Works on the default |
 
@@ -56,21 +58,21 @@ vercel deploy --prod
 
 ## 3. Risks found by reading the code (each with a one-line fix)
 
-1. **Streaming route vs function time limit.** `/api/ai/chat` (`web/src/app/api/ai/chat/route.ts`) streams the Qwen answer; the function must stay alive for the whole stream. Vercel fluid compute defaults to 300 s on all plans incl. Hobby — enough for the 30 s upstream timeout in `qwen.ts`, but make it explicit. **Fix:** add `export const maxDuration = 60;` to `web/src/app/api/ai/chat/route.ts`. With `cacheComponents: true` (Next 16), `export const dynamic` is **removed** — do not add it; the route already opts into request-time rendering with `await connection()`, and `maxDuration` remains a valid route export (Next 16 route-segment-config docs).
-2. **Request body cap vs image uploads.** Vercel caps a function request body at **4.5 MB**. `web/src/lib/ai/image.ts` allows 4 MB images; base64 inflates ~33%, so a max-size image becomes a ~5.3 MB JSON body and Vercel rejects it (413) before the route runs. The chat route currently accepts text only, so this bites when the image wave lands. **Fix:** lower `MAX_BYTES` in `web/src/lib/ai/image.ts` to `3 * 1024 * 1024` (≈4 MB encoded body), or downscale client-side before `toDataUrl`.
-3. **Streaming response size.** The 4.5 MB response cap does not apply to streaming responses — the chat stream is safe as written. No fix needed.
-4. **Localhost-only behaviour.** None found: the client hook (`useChatStream.ts`) calls the relative path `/api/ai/chat`; all env reads are server-side; no hardcoded `localhost` under `web/src`. No fix needed.
+1. **Streaming route.** No longer applies: `/api/ai/chat` was removed on 2026-12-22.
+2. **Request body cap vs image uploads.** Vercel caps a function request body at **4.5 MB**. `web/src/lib/ai/image.ts` allows 4 MB images; base64 inflates ~33%, so a max-size image becomes a ~5.3 MB JSON body and Vercel rejects it (413) before the route runs. **Fix:** lower `MAX_BYTES` in `web/src/lib/ai/image.ts` to `3 * 1024 * 1024` (≈4 MB encoded body), or downscale client-side before `toDataUrl`.
+3. **Streaming response size.** No longer applies, for the same reason.
+4. **Localhost-only behaviour.** None found: all env reads are server-side; no hardcoded `localhost` under `web/src`. No fix needed.
 5. **`/pitch` does not exist yet** (brief 060 is building it). The deck link (item 4) 404s until that lands. **Fix:** re-run the smoke test after brief 060 merges, before submitting.
 
-## 4. Abuse guard (proposal — not written)
+## 4. Abuse guard
 
-A public URL spends our single team key. Smallest guard, all in **`web/src/app/api/ai/chat/route.ts`, at the top of `POST`** (before `parseBody`), via one module-level helper, e.g. `checkRateLimit(request)`:
+`web/src/lib/ai/rate-limit.ts` protects `/api/report/analyse`, the only public route that spends the AI key.
 
-- Per-IP limit: in-memory `Map<string, {count, windowStart}>` keyed by the first `x-forwarded-for` value; e.g. 10 requests/minute → 429 with a plain message.
-- Daily cap: one module-level counter, e.g. 500 AI calls/day → 429 "The assistant is resting. Try again tomorrow."
-- Message size is already capped (30 messages × 4000 chars ≈ 120 KB max body); keep the image cap from risk 2.
+- 10 requests a minute per caller, then 429. On Cloudflare a caller is identified by `cf-connecting-ip`. On any other host all callers share one allowance, because that header can be faked there.
+- 500 AI calls a day, then 429.
+- Both counters live in memory per running instance and reset when it restarts, so 500 is not a hard spending cap. Set a budget limit on the AI key itself.
 
-In-memory state is per function instance and resets on cold start — fine for a one-day demo, no new dependency, no external store. Do not log IPs or keys.
+No IPs or keys are logged.
 
 ## 5. Smoke test against the live URL (5 lines)
 
@@ -79,11 +81,10 @@ URL=https://<production-url>
 curl -s $URL/api/ai/health        # expect {"configured":true,"model":"..."}
 curl -s -o /dev/null -w '%{http_code}\n' $URL/        # expect 200
 curl -s -o /dev/null -w '%{http_code}\n' $URL/pitch   # expect 200 (after brief 060 lands)
-curl -sN -X POST $URL/api/ai/chat -H 'Content-Type: application/json' \
-  -d '{"messages":[{"role":"user","content":"Say hello in one word."}],"fast":true}'   # expect streamed text
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $URL/api/ai/chat   # expect 404 (route removed)
 ```
 
-Then open `$URL/` in a 390px-wide window and send one chat message — the answer must stream in.
+Then open `$URL/` in a 390px-wide window and submit one report with a photo — the suggestion must appear.
 
 ## 6. Option only: Alibaba Cloud (not the plan)
 
