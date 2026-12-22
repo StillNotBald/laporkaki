@@ -1,78 +1,82 @@
 # LaporKaki
 
-Snap a photo of a public problem. AI names it, rates it, and sends it to the right council. A public dashboard shows how fast each council responds.
+Snap a photo of a public problem. AI names it, rates how serious it is and suggests which council or utility should fix it. A public dashboard shows how quickly each one responds.
 
-## Submission (QodeFest 2026, KL)
+**Live demo:** https://laporkaki.stillnotbald.com
 
-1. **Team name:** Overclock
-2. **Project:** **LaporKaki**
-   - Description: Snap a photo of a pothole, blocked drain or broken streetlight. Qwen AI names the problem, rates how serious it is, suggests a fix and sends it to the right body: MBPJ, MBSJ, DBKL, JKR, TNB or Air Selangor. A public dashboard shows how many reports each council received, how many it fixed and how fast.
-   - Track: **Reimagine Malaysia**
-3. **Inspiration and implementation**
-   - Inspiration: Malaysians see broken roads and drains every day but don't know who to report to (council, JKR, TNB or Air Selangor) and never see what happened next. LaporKaki makes reporting one photo and makes council response times public.
-   - Implementation: Next.js 16, React 19 and Tailwind 4. Qwen vision on Alibaba Cloud Model Studio reads the photo and returns the problem, severity, fix and responsible agency as JSON, with a rate limit and an image size cap. Hosted on Cloudflare Workers (OpenNext). Built by parallel Qoder CLI workers, each owning its own files.
-4. **Pitch deck:** TBD (link coming)
-5. **Demo video:** TBD (link coming)
-6. **Live app:** https://laporkaki.stillnotbald.com
-7. **GitHub:** https://github.com/StillNotBald/laporkaki
+Built for QodeFest 2026 in Kuala Lumpur (team Overclock, Reimagine Malaysia track).
+
+**Status:** a hackathon prototype. It uses demo data only: 60 seeded tickets plus whatever is saved in your browser. Nothing is sent to a real council, and pledges are not real money.
+
+## Who it is for
+
+Residents of the Klang Valley who see a pothole, blocked drain or broken streetlight and do not know who to report it to, or what happened after they did.
+
+<p>
+  <img src="web/shots/phone/review-filled.png" width="250" alt="Checking the suggested title, category, severity and council before sending">
+  <img src="web/shots/phone/report-sent.png" width="250" alt="Confirmation that the report was saved to the demo inbox">
+  <img src="web/shots/phone/ticket-new.png" width="250" alt="Ticket with its council and progress from sent to fixed">
+</p>
+
+<!-- demo-flow:start -->
+<!-- demo-flow:end -->
 
 ## How it works
 
-1. Take a photo of the problem. GPS fills in the place.
-2. Qwen reads the photo and suggests the problem, severity, a fix and the responsible agency. You can edit any of it.
-3. Confirm and send. The report lands in that council's inbox as a ticket.
-4. The ticket moves through sent, in progress and fixed, with its status history.
-5. The public dashboard shows, per council, reports received, reports fixed and how fast.
+1. Take a photo of the problem. Use your location or type the place.
+2. Qwen reads the photo and suggests a title, category, severity, possible fix and the responsible body. You can edit them.
+3. Send. The report lands in that body's demo inbox as a ticket.
+4. The ticket moves through sent, in progress and fixed.
+5. The public dashboard shows, for each body, reports received, reports fixed and the time taken.
 
-There is also a volunteer screen where supporters record pledges toward a fix.
+A volunteer screen records pledges toward a fix.
 
-Demo data only: the app ships with 60 seeded tickets plus whatever is saved in your browser. Nothing is sent to a real council, and pledges are not real money.
+## Worth a look
+
+- **The AI can fail safely.** If the model is unset, times out or returns something unreadable, the form falls back to manual entry ([`analyse/route.ts`](web/src/app/api/report/analyse/route.ts)).
+- **The person decides.** The suggestion is labelled as unvetted and stays editable.
+- **Guards on a public endpoint.** Images are checked by their file bytes and capped at 3 MB ([`image.ts`](web/src/lib/ai/image.ts)). AI calls are limited per address and per day ([`rate-limit.ts`](web/src/lib/ai/rate-limit.ts)). The counters live in memory, so they reset when the instance restarts.
+- **A written build process.** Each worker had a brief naming the files it owned (below).
 
 ## Tech stack
 
-- Next.js 16, React 19, Tailwind CSS 4
-- Qwen vision on Alibaba Cloud Model Studio (OpenAI-compatible API)
-- Cloudflare Workers via OpenNext
-- Vitest for tests, Playwright for screenshots
-- Built with Qoder CLI
-
-## How we used Qoder
-
-The app was built by parallel Qoder CLI workers running on Qwen models. The lead wrote the briefs, reviewed the output and ran the gates.
-
-- `.qoder/agents/`: four agents (builder, researcher, reviewer, copy-checker)
-- `.qoder/rules/`: project rules the workers follow
-- `briefs/`: one brief per worker, each naming the files that worker owns
-- `scripts/qw.sh`: runs one worker on one brief
-- `scripts/qw-fan.sh`: runs up to 6 workers in parallel, one per brief
+Next.js 16, React 19, Tailwind CSS 4, Qwen vision on Alibaba Cloud Model Studio (OpenAI-compatible API), Cloudflare Workers via OpenNext, Vitest and Playwright.
 
 ## Run locally
+
+Requires Node 24.
 
 ```sh
 cd web
 npm ci
-npm run dev
+npm run dev                 # http://localhost:3000
 ```
 
-Optional environment variables: `OPENAI_BASE_URL` and `OPENAI_API_KEY` (point them at an OpenAI-compatible Qwen endpoint). Without them the AI step falls back to manual entry.
+For AI suggestions, set these in `web/.env.local`: `OPENAI_BASE_URL` and `OPENAI_API_KEY` (an OpenAI-compatible Qwen endpoint). `QWEN_MODEL` and `QWEN_FAST_MODEL` are optional. Without a key the app asks you to fill in the details yourself.
 
 ```sh
-npm test
+npm test                    # 96 unit tests
+npx next typegen            # once, on a fresh clone
 npm run typecheck
+npm run build
 ```
 
 ## Deploy
 
-Cloudflare Workers via OpenNext:
+Set the secrets, then deploy to Cloudflare Workers:
 
 ```sh
 cd web
+npx wrangler secret put OPENAI_API_KEY
+npx wrangler secret put OPENAI_BASE_URL
 npm run deploy:cf
 ```
 
-Set the secrets first:
+## How we used Qoder
 
-```sh
-npx wrangler secret put OPENAI_API_KEY
-npx wrangler secret put OPENAI_BASE_URL
-```
+The app was built by parallel Qoder CLI workers running on Qwen models. The lead wrote the briefs, reviewed the output and ran the checks.
+
+- [`.qoder/agents/`](.qoder/agents/): builder, researcher, reviewer and copy checker
+- [`.qoder/rules/`](.qoder/rules/): project rules the workers follow
+- [`briefs/`](briefs/): the briefs, with the files each worker owns
+- [`scripts/qw.sh`](scripts/qw.sh) runs one worker; [`scripts/qw-fan.sh`](scripts/qw-fan.sh) runs several in parallel
