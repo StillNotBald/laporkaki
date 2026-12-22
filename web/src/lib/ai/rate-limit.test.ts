@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { checkRateLimit } from "./rate-limit";
 
 function req(ip: string): Request {
-  return new Request("http://local/api/ai/chat", {
+  return new Request("http://local/api/report/analyse", {
     method: "POST",
-    headers: { "x-forwarded-for": ip },
+    headers: { "cf-connecting-ip": ip },
   });
 }
 
@@ -16,6 +16,18 @@ describe("checkRateLimit", () => {
     }
     const limited = checkRateLimit(req(ip));
     expect(limited?.status).toBe(429);
+  });
+
+  it("ignores an address the caller writes in x-forwarded-for", () => {
+    const from = (fake: string) =>
+      new Request("http://local/api/report/analyse", {
+        method: "POST",
+        headers: { "cf-connecting-ip": "203.0.113.9", "x-forwarded-for": fake },
+      });
+    for (let i = 0; i < 10; i++) {
+      expect(checkRateLimit(from(`192.0.2.${i}`))).toBeNull();
+    }
+    expect(checkRateLimit(from("192.0.2.99"))?.status).toBe(429);
   });
 
   it("does not let one IP's budget affect another", () => {

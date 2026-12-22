@@ -62,7 +62,9 @@ vercel deploy --prod
 4. **Localhost-only behaviour.** None found: the client hook (`useChatStream.ts`) calls the relative path `/api/ai/chat`; all env reads are server-side; no hardcoded `localhost` under `web/src`. No fix needed.
 5. **`/pitch` does not exist yet** (brief 060 is building it). The deck link (item 4) 404s until that lands. **Fix:** re-run the smoke test after brief 060 merges, before submitting.
 
-## 4. Abuse guard (proposal — not written)
+## 4. Abuse guard (original proposal)
+
+Built as `web/src/lib/ai/rate-limit.ts` and used by `/api/report/analyse`, keyed by `cf-connecting-ip`. The `/api/ai/chat` route described here was removed on 2026-12-22 because no screen used it.
 
 A public URL spends our single team key. Smallest guard, all in **`web/src/app/api/ai/chat/route.ts`, at the top of `POST`** (before `parseBody`), via one module-level helper, e.g. `checkRateLimit(request)`:
 
@@ -79,11 +81,10 @@ URL=https://<production-url>
 curl -s $URL/api/ai/health        # expect {"configured":true,"model":"..."}
 curl -s -o /dev/null -w '%{http_code}\n' $URL/        # expect 200
 curl -s -o /dev/null -w '%{http_code}\n' $URL/pitch   # expect 200 (after brief 060 lands)
-curl -sN -X POST $URL/api/ai/chat -H 'Content-Type: application/json' \
-  -d '{"messages":[{"role":"user","content":"Say hello in one word."}],"fast":true}'   # expect streamed text
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $URL/api/ai/chat   # expect 404 (route removed)
 ```
 
-Then open `$URL/` in a 390px-wide window and send one chat message — the answer must stream in.
+Then open `$URL/` in a 390px-wide window and submit one report with a photo — the suggestion must appear.
 
 ## 6. Option only: Alibaba Cloud (not the plan)
 

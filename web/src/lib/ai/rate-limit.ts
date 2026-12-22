@@ -25,8 +25,8 @@ export function checkRateLimit(request: Request): Response | null {
   if (dailyCount >= DAILY_CAP) {
     return Response.json({ message: DAILY_MESSAGE }, { status: 429 });
   }
-  const forwarded = request.headers.get("x-forwarded-for");
-  const ip = forwarded?.split(",")[0]?.trim() || "local";
+  // Set by Cloudflare on every request, so a caller cannot choose it.
+  const ip = request.headers.get("cf-connecting-ip")?.trim() || "local";
   const bucket = rateBuckets.get(ip);
   if (!bucket || now - bucket.windowStart >= RATE_WINDOW_MS) {
     if (rateBuckets.size > 1000) {
